@@ -25,9 +25,10 @@
                 <span class="muted">{{ c.campus }}</span>
                 <span class="muted">{{ c.department }}</span>
               </div>
-              <div class="schedule clamped-text" @click="openDetail($event, c.schedule, '排课信息')" title="点击查看完整排课">
+              <div v-if="c.schedule" class="schedule clamped-text" @click="openDetail($event, c.schedule, '排课信息')" title="点击查看完整排课">
                 {{ c.schedule }}
               </div>
+              <span v-else class="muted">未提供排课时间</span>
             </div>
             <div class="actions">
               <Button label="退选" severity="danger" size="small" @click="remove(c.courseId)" />

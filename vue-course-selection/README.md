@@ -65,7 +65,7 @@ npm run preview
 ## 在线演示
 
 项目已部署到Vercel，可访问以下链接：
-- [课程展示与筛选系统 - PrimeVue版](https://course-selection-2hqn0na4d-f1justins-projects.vercel.app)
+- [通济 · 模拟选课系统](https://course.f1justin.com)
 
 ## 许可证
 

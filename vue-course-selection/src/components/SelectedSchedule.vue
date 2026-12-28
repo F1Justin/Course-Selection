@@ -3,7 +3,7 @@
     <Card>
       <template #title>
         <div class="header">
-          <h3 class="title">已选课程预览</h3>
+          <h3 class="title">{{ courseStore.semester }}课表</h3>
         </div>
       </template>
       <template #content>

@@ -4,7 +4,12 @@
       <Button label="← 返回选课" text @click="goBack" />
     </header>
 
-    <main>
+    <LoadingOverlay :show="store.loading" />
+    <Message v-if="store.error" severity="error" :closable="false">
+      {{ store.error }}
+      <Button label="重试" @click="store.loadCourses()" />
+    </Message>
+    <main v-else-if="store.semester">
       <div class="grid">
         <div class="col-12">
           <SelectedSchedule />
@@ -18,7 +23,8 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
+import { onMounted } from 'vue';
+import LoadingOverlay from '@/components/LoadingOverlay.vue';
 import { useRouter } from 'vue-router';
 import { useCourseStore } from '@/store/courseStore';
 import SelectedCourses from '@/components/SelectedCourses.vue';
@@ -27,13 +33,11 @@ import Button from 'primevue/button';
 
 const router = useRouter();
 const store = useCourseStore();
-const selectedCount = computed(() => store.selectedCourses.length);
+onMounted(() => {
+  if (!store.originalCourses.length && !store.loading) store.loadCourses();
+});
 
 function goBack() { router.push('/'); }
-function clearAll() {
-  // 逐个移除，保持状态一致
-  [...store.selectedCourseIds].forEach(id => store.deselectCourse(id));
-}
 </script>
 
 <style scoped>

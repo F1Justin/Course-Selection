@@ -4,7 +4,7 @@
       <template #title>
         <div class="table-header">
           <h3 class="table-title">课程列表</h3>
-          <span class="result-count">共找到 {{ totalItems }} 门课程</span>
+          <span class="result-count">共 {{ totalItems }} 个教学班</span>
         </div>
       </template>
       
@@ -107,13 +107,14 @@
           </Column>
           <Column field="schedule" header="排课信息" style="width: 17%">
             <template #body="slotProps">
-              <div 
+              <div v-if="slotProps.data.schedule"
                 class="wrappable-text clamped-text clickable-cell"
                 @click="openCellDetail($event, slotProps.data.schedule, '排课信息')"
                 :title="'点击查看完整内容'"
               >
                 {{ slotProps.data.schedule }}
               </div>
+              <span v-else>未提供排课时间</span>
             </template>
           </Column>
         </DataTable>

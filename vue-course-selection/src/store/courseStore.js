@@ -26,7 +26,8 @@ export const useCourseStore = defineStore('courses', () => {
   const scheduleCellCourseCounts = ref({}); // { [dayIndex]: { [timeSlot]: count } }
   // 选课模拟：已选课程ID集合（使用Set包装在ref中，更新时以新Set替换以触发响应）
   const selectedCourseIds = ref(new Set());
-  const SELECTED_STORAGE_KEY = 'selectedCourseIds';
+  const semester = ref('');
+  const selectedStorageKey = computed(() => `selectedCourseIds:${semester.value}`);
 
   // 已选课程的按天-时间段映射：{ [dayIndex]: { [slot]: Course[] } }
   const selectedScheduleMap = computed(() => {
@@ -99,7 +100,7 @@ export const useCourseStore = defineStore('courses', () => {
   const selectedUnitMap = computed(() => {
     const map = {};
     selectedCourses.value.forEach(course => {
-      const entries = extractEntriesFromSchedule(course.schedule);
+      const entries = getCourseDaySlotEntries(course);
       entries.forEach(e => {
         const units = expandSlotToUnits(e.slot);
         units.forEach(u => {
@@ -143,7 +144,7 @@ export const useCourseStore = defineStore('courses', () => {
 
     coursesToConsider.forEach(course => {
       if (!course?.schedule) return;
-      const entries = extractEntriesFromSchedule(course.schedule);
+      const entries = getCourseDaySlotEntries(course);
       entries.forEach(({ dayIndex, slot }) => {
         if (!newCounts[dayIndex]) newCounts[dayIndex] = {};
         if (!newCounts[dayIndex][slot]) newCounts[dayIndex][slot] = 0;
@@ -207,7 +208,12 @@ export const useCourseStore = defineStore('courses', () => {
   // 提取课程的 (dayIndex, slot) 列表（忽略周次，仅用于网格标记与计数）
   function getCourseDaySlotEntries(course) {
     if (!course?.schedule) return [];
-    return extractEntriesFromSchedule(course.schedule).map(e => ({ dayIndex: e.dayIndex, slot: e.slot }));
+    // 分周授课或多位教师共用同一时段时，按教学班计一次。
+    const entries = new Map();
+    for (const { dayIndex, slot } of extractEntriesFromSchedule(course.schedule)) {
+      entries.set(`${dayIndex}:${slot}`, { dayIndex, slot });
+    }
+    return [...entries.values()];
   }
 
   // 判断某课程与当前已选是否发生时间冲突（考虑周次与节次）
@@ -281,7 +287,7 @@ export const useCourseStore = defineStore('courses', () => {
   function persistSelected() {
     try {
       const ids = Array.from(selectedCourseIds.value);
-      localStorage.setItem(SELECTED_STORAGE_KEY, JSON.stringify(ids));
+      localStorage.setItem(selectedStorageKey.value, JSON.stringify(ids));
     } catch (e) {
       // 忽略存储异常
     }
@@ -289,7 +295,7 @@ export const useCourseStore = defineStore('courses', () => {
 
   function loadSelectedFromStorage() {
     try {
-      const raw = localStorage.getItem(SELECTED_STORAGE_KEY);
+      const raw = localStorage.getItem(selectedStorageKey.value);
       if (!raw) return;
       const ids = JSON.parse(raw);
       if (Array.isArray(ids)) {
@@ -299,9 +305,6 @@ export const useCourseStore = defineStore('courses', () => {
       // 忽略解析异常
     }
   }
-
-  // 初始化：尝试从本地恢复选课
-  loadSelectedFromStorage();
 
   // 方法
   async function loadCourses() {
@@ -313,13 +316,12 @@ export const useCourseStore = defineStore('courses', () => {
       const response = await fetch('/data/courses.json');
       if (!response.ok) throw new Error('无法加载课程数据');
       const data = await response.json();
-      originalCourses.value = data;
-      filteredCourses.value = [...data];
       
       // 加载筛选器选项（课程性质、校区、开课单位）
       const filterResponse = await fetch('/data/filters.json');
       if (!filterResponse.ok) throw new Error('无法加载筛选器数据');
       const filterData = await filterResponse.json();
+      if (!filterData.semester) throw new Error('缺少学期信息，请刷新页面');
       filterOptions.value.courseNatures = filterData.courseNatures;
       filterOptions.value.campuses = filterData.campuses;
       filterOptions.value.departments = filterData.departments;
@@ -330,6 +332,10 @@ export const useCourseStore = defineStore('courses', () => {
       const timeSlotsData = await timeSlotsResponse.json();
       filterOptions.value.timeSlots = timeSlotsData;
 
+      semester.value = filterData.semester;
+      originalCourses.value = data;
+      filteredCourses.value = [...data];
+      loadSelectedFromStorage();
       updateScheduleCellCourseCounts(); // 初始计算
     } catch (err) {
       error.value = err.message;
@@ -402,6 +408,7 @@ export const useCourseStore = defineStore('courses', () => {
   return {
     // 状态
     originalCourses,
+    semester,
     filteredCourses,
     filters,
     filterOptions,

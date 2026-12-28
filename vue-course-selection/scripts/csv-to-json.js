@@ -98,27 +98,18 @@ function readCSVRecords(filePath) {
     return records;
 }
 
-// 首选当前学期CSV文件名，找不到则回退到旧文件
-console.log('开始读取CSV文件...');
-const candidateFiles = ['2026秋课表.csv', '26春课表.csv', '2025秋课表.csv', 'source.csv'];
-let inputFile = candidateFiles.find(f => fs.existsSync(f));
-if (!inputFile) {
-    console.error('未找到可用的CSV文件：2026秋课表.csv / 26春课表.csv / 2025秋课表.csv / source.csv');
-    process.exit(1);
-}
+// 缺文件时不能悄悄发布历史课表。
+const inputFile = process.argv[2] || '2027春课表.csv';
 console.log(`使用文件: ${inputFile}`);
 const rows = readCSVRecords(inputFile);
 console.log(`CSV文件读取完成，共${rows.length}条记录（含标题与分隔行）`);
 
 // 处理数据
 const courseData = [];
-const validCourseNatures = [
-    "通识选修课", "通识必修课", "社会发展与国际视野", "人文经典与审美素养",
-    "科学探索与生命关怀", "工程能力与创新思维", "必修课程", "公共课",
-    "专业基础课", "专业选修课", "专业必修课", "实践环节", "实践环节课程",
-    "公共基础课", "个性化课程"
-];
-const validCampuses = ["四平路校区", "嘉定校区", "沪西校区", "沪北校区"];
+const courseIds = new Set();
+const term = rows[0][0].match(/(\d{4})-(\d{4})学年第([12])学期/);
+if (!term) throw new Error('无法从课表标题识别学期');
+const semester = term[3] === '2' ? term[2] + ' 年春季' : term[1] + ' 年秋季';
 
 let currentDepartment = "";
 const allTimeSlots = new Set(); // 用于收集所有唯一的时间段
@@ -177,14 +168,14 @@ for (let i = headerIndex + 1; i < rows.length; i++) {
     // 跳过空行
     if (row.every(cell => cell === '')) continue;
 
-    // 数据行需要至少课程号和名称
-    if (!(row[COL.courseId] && row[COL.courseName])) continue;
-
-    const courseNature = row[COL.courseNature] || '';
-    const campus = row[COL.campus] || '';
-    if (!validCourseNatures.includes(courseNature) || !validCampuses.includes(campus)) {
-        continue;
+    const courseId = row[COL.courseId];
+    const courseNature = row[COL.courseNature];
+    const campus = row[COL.campus];
+    if (!courseId || !row[COL.courseName] || !courseNature || !campus || !currentDepartment || row.length !== header.length) {
+        throw new Error(`第 ${i + 1} 条记录缺少课程信息或列数不符`);
     }
+    if (courseIds.has(courseId)) throw new Error(`课程序号重复：${courseId}`);
+    courseIds.add(courseId);
 
     const rawSchedule = row[COL.schedule] || '';
     // CSV 中“排课信息”字段经常包含换行（在引号内），属于合法 CSV 表达；
@@ -195,7 +186,7 @@ for (let i = headerIndex + 1; i < rows.length; i++) {
 
     courseData.push({
         newCourseId: COL.newCourseId !== undefined ? (row[COL.newCourseId] || '') : '',
-        courseId: row[COL.courseId] || '',
+        courseId,
         courseName: row[COL.courseName] || '',
         weeklyHours: row[COL.weeklyHours] || '',
         leader: row[COL.leader] || '',
@@ -216,7 +207,9 @@ for (let i = headerIndex + 1; i < rows.length; i++) {
 console.log(`数据处理完成，共提取了 ${courseData.length} 条课程记录`);
 
 // 生成筛选器数据
+if (!courseData.length || COL.schedule === undefined) throw new Error('课表为空或缺少排课信息列');
 const filterData = {
+    semester,
     courseNatures: [...new Set(courseData.map(item => item.courseNature))].sort(),
     campuses: [...new Set(courseData.map(item => item.campus))].sort(),
     departments: [...new Set(courseData.map(item => item.department))].sort(),
